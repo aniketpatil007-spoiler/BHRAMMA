@@ -1,0 +1,24 @@
+# Environment and credentials
+.env
+.env.*
+!.env.example
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+
+# Python tooling (optional Windows companion scripts)
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Databases, logs and packaged builds
+*.db
+*.sqlite
+*.sqlite3
+*.log
+dist/
+build/
+.env.local

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BHRAMA</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="popup-shell">
+    <header class="popup-header">
+      <div class="brand-mark"><span></span><i></i></div>
+      <div class="brand-copy"><strong>BHRAMA</strong><span>PAGE COMPANION</span></div>
+      <span class="privacy-chip"><i></i> ON YOUR TERMS</span>
+    </header>
+
+    <section class="page-card">
+      <div class="page-card-top"><span class="page-orb">◌</span><span class="eyebrow">CURRENT TAB</span><button id="refresh-page" class="refresh-button" title="Refresh page context">↻</button></div>
+      <strong id="page-title">Reading this page…</strong>
+      <span id="page-url" class="page-url">Context is only read after you choose an action.</span>
+      <div class="selection-preview" id="selection-preview">Page content is not read until you choose an action.</div>
+    </section>
+
+    <label class="url-label" for="assistant-url">BHRAMA workspace</label>
+    <div class="url-field"><span>↗</span><input id="assistant-url" type="url" value="http://localhost:3000" spellcheck="false" aria-label="BHRAMA workspace URL"></div>
+
+    <div class="actions-label">ASK ABOUT THIS PAGE</div>
+    <button class="action-button primary-action" id="summarize"><span class="action-icon mint">✦</span><span><strong>Summarize this page</strong><small>Bring the useful bits into focus</small></span><b>↗</b></button>
+    <button class="action-button" id="ask-page"><span class="action-icon blue">?</span><span><strong>Ask BHRAMA about it</strong><small>Open a prompt with page context</small></span><b>↗</b></button>
+    <button class="action-button" id="explain-selection"><span class="action-icon lilac">⌁</span><span><strong>Explain selected text</strong><small>Works with your current selection</small></span><b>↗</b></button>
+    <button class="action-button" id="send-url"><span class="action-icon amber">↗</span><span><strong>Send URL to BHRAMA</strong><small>Share the link, not page content</small></span><b>↗</b></button>
+
+    <div class="popup-feedback" id="feedback" role="status"></div>
+    <footer><span class="shield">◇</span> Nothing is sent until you click an action.<span class="footer-version">0.1</span></footer>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

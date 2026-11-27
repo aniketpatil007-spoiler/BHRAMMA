@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "BHRAMA — Personal AI",
+  "version": "0.1.0",
+  "description": "Send selected webpage context to your BHRAMA workspace when you choose.",
+  "permissions": ["activeTab", "scripting", "tabs", "storage"],
+  "host_permissions": ["http://localhost:3000/*", "http://127.0.0.1:3000/*"],
+  "action": {
+    "default_title": "Open BHRAMA",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}
