@@ -1,8 +1,9 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { db } from "@/db";
 import { conversations, messages } from "@/db/schema";
+import { authUserFromRequest, userScope } from "@/lib/auth";
 import { BHRAMA_SYSTEM_PROMPT, DEFAULT_MODELS, isProviderId } from "@/lib/assistant-prompt";
 import { writeActivity } from "@/lib/activity";
 import { generateWithFallback, ProviderError, type ProviderMessage } from "@/lib/providers";
@@ -39,16 +40,22 @@ export async function POST(request: NextRequest) {
   const candidateId = typeof body.conversationId === "string" && UUID_PATTERN.test(body.conversationId)
     ? body.conversationId
     : undefined;
+  const user = await authUserFromRequest(request);
 
   let conversationId = candidateId;
   try {
     const existing = conversationId
-      ? await db.select({ id: conversations.id }).from(conversations).where(eq(conversations.id, conversationId)).limit(1)
+      ? await db
+          .select({ id: conversations.id })
+          .from(conversations)
+          .where(and(eq(conversations.id, conversationId), userScope(conversations.userId, user)))
+          .limit(1)
       : [];
     if (!conversationId || existing.length === 0) {
       conversationId = randomUUID();
       await db.insert(conversations).values({
         id: conversationId,
+        userId: user?.id ?? null,
         title: userText.replace(/\s+/g, " ").slice(0, 80) || "New conversation",
         provider,
         model,
@@ -87,6 +94,8 @@ export async function POST(request: NextRequest) {
     await writeActivity(
       "AI chat",
       result.fellBack ? `Reply completed with ${result.provider} fallback.` : `Reply completed with ${result.provider}.`,
+      "completed",
+      user?.id ?? null,
     );
 
     return Response.json({
@@ -97,7 +106,7 @@ export async function POST(request: NextRequest) {
       fellBack: result.fellBack,
     });
   } catch (error) {
-    await writeActivity("AI chat", `Request could not be completed with ${provider}.`, "blocked");
+    await writeActivity("AI chat", `Request could not be completed with ${provider}.`, "blocked", user?.id ?? null);
     if (error instanceof ProviderError) {
       return Response.json({ error: error.message, conversationId }, { status: error.status });
     }

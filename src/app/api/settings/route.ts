@@ -3,6 +3,8 @@ import { NextRequest } from "next/server";
 import { db } from "@/db";
 import { settings } from "@/db/schema";
 import { DEFAULT_MODELS, isProviderId, PROVIDERS, type ProviderId } from "@/lib/assistant-prompt";
+import { userScope } from "@/lib/auth";
+import { authUserFromRequest } from "@/lib/auth";
 import { providerReady } from "@/lib/providers";
 
 export const runtime = "nodejs";
@@ -26,9 +28,13 @@ function defaults() {
   return { provider, model: DEFAULT_MODELS[provider], fallbackEnabled: true, voiceEnabled: false };
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const rows = await db.select({ key: settings.key, value: settings.value }).from(settings);
+    const user = await authUserFromRequest(request);
+    const rows = await db
+      .select({ key: settings.key, value: settings.value })
+      .from(settings)
+      .where(userScope(settings.userId, user));
     const values = Object.fromEntries(rows.map((row) => [row.key, row.value]));
     const base = defaults();
     let provider = isProviderId(values.provider) ? values.provider : base.provider;
@@ -45,8 +51,8 @@ export async function GET() {
         for (const [key, value] of corrections) {
           await db
             .insert(settings)
-            .values({ key, value })
-            .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() } });
+            .values({ key, value, userId: user?.id ?? null })
+            .onConflictDoUpdate({ target: [settings.userId, settings.key], set: { value, updatedAt: new Date() } });
         }
       }
     }
@@ -65,6 +71,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const user = await authUserFromRequest(request);
   let body: Record<string, unknown>;
   try {
     body = (await request.json()) as Record<string, unknown>;
@@ -83,8 +90,8 @@ export async function POST(request: NextRequest) {
     for (const [key, value] of Object.entries(next)) {
       await db
         .insert(settings)
-        .values({ key, value })
-        .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() } });
+        .values({ key, value, userId: user?.id ?? null })
+        .onConflictDoUpdate({ target: [settings.userId, settings.key], set: { value, updatedAt: new Date() } });
     }
     return Response.json({ ok: true, ...next });
   } catch {

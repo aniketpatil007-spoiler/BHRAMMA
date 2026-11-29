@@ -1,177 +1,68 @@
-# BHRAMA — Personal AI Assistant (Prototype & Concept Architecture)
+# BHRAMA — Personal AI Assistant
 
-> **BHRAMA** is an exploratory prototype for a privacy-first, multimodal personal AI assistant. It demonstrates how modern web capabilities (Next.js App Router, Document Picture-in-Picture, PostgreSQL/Drizzle, and browser extensions) can converge with local edge models (Ollama) and cloud AI providers into a cohesive, secure desktop-style assistant.
+BHRAMA is a privacy-conscious personal assistant workspace built for this repository's Next.js App Router + PostgreSQL/Drizzle runtime. It brings provider-based chat, conversation history, searchable memories, web search, browser voice controls, screen analysis, document reading, a guarded action planner, and a companion Chrome extension into one dark desktop-style interface.
 
----
+> **Runtime note:** This project started as a Next.js/PostgreSQL starter, not a Windows/PySide6 desktop repository. This implementation preserves that working stack. It is a browser application, not a packaged Windows executable; browser sandbox rules prevent silent system-tray access, global hotkeys outside the page, or arbitrary process/file-system control. In supported Chrome/Edge browsers, the **Float** control opens a Document Picture-in-Picture assistant that stays above other windows. It does not continuously inspect the screen; screen analysis always requires a separate user confirmation. Desktop actions are explicit, allowlisted handoffs to registered Windows URL handlers and are logged. No shell command is executed by the web app.
 
-## 💡 Prototype Vision & Core Ideas
+## Run locally
 
-This repository embodies a collection of prototype ideas designed to address the privacy, security, and usability challenges of desktop AI assistants:
+1. Use Node.js 22 (or a current supported Next.js 16 runtime).
+2. Copy `.env.example` to `.env` and set `DATABASE_URL` plus any provider keys you want to use. Secrets are read only by server routes and never returned to the browser. In hosted previews where `.env` may be regenerated, put long-lived secrets in `.env.local` — Next.js loads it too, and it is git-ignored.
+3. Start Ollama locally and pull a model, e.g. `ollama pull qwen3:4b`.
+4. Install dependencies with `npm install`, apply the Drizzle schema with `npx drizzle-kit push`, then run `npm run dev`.
+5. Open `http://localhost:3000`.
 
-```mermaid
-graph TD
-    User([User / Workspace]) <--> UI[BHRAMA Assistant UI & Float PiP]
-    ChromeExt[Chrome Companion Extension] -->|Send Context| UI
-    
-    subgraph Core Engine
-        UI <--> Router[Agent Router & Permission Gate]
-        Router <--> Agents[Agent Roster: Orchestrator, Research, Code, VLSI, GATE, Docs, Planner]
-        Router <--> Memory[PostgreSQL / Memory & Session Store]
-    end
+Without cloud API keys, the app remains usable with Ollama when it is running. Missing providers display **Not configured** instead of crashing. Set `TAVILY_API_KEY` for search and `ELEVENLABS_API_KEY` for server-side ElevenLabs speech. Browser speech recognition and speech synthesis are used when supported by the browser.
 
-    subgraph Multimodal & Tools
-        Router <--> OCR[Local Tesseract OCR & PDF Reader]
-        Router <--> Screen[Explicit Screen Analyzer]
-        Router <--> Search[Tavily Search API]
-        Router <--> Actions[Guarded Windows Action Allowlist]
-    end
+## Providers and safety
 
-    subgraph LLM Providers
-        Router <--> Ollama[Local Ollama: Offline & Private]
-        Router <--> Cloud[Cloud Fallback: Gemini, OpenAI, OpenRouter, Groq]
-    end
-```
+- Chat supports Ollama, OpenRouter, OpenAI, Gemini, and Groq using server-side environment variables. OpenRouter keys use `OPENROUTER_API_KEY` and the OpenRouter chat-completions endpoint.
+- Optional fallback tries configured providers in the selected order; keys are never included in API responses or activity logs.
+- Tavily search, PDF extraction, and ElevenLabs requests are server routes.
+- Screen capture only begins after an explicit confirmation and the browser's own screen-share selection. Images are not stored. Cloud providers may receive a screenshot only when selected.
+- File analysis is initiated by the user through the file picker. Text/code and PDF files are supported; extracted text is sent to a model only when the user asks BHRAMA to analyze it.
+- **Extract text** reads text from a screen capture, an uploaded image (local OCR via Tesseract, which never uploads the image), or a PDF/code/text document. Results are editable and can be copied, downloaded, saved to PostgreSQL, saved to memory, or sent to chat. Scanned/image-only PDFs have no text layer — capture them with the Screen source instead.
+- Destructive/admin actions are never run. The action planner requires confirmation and only offers allowlisted app handoffs; the browser may still ask the OS for permission or lack a matching app handler.
 
-### 1. Privacy-First Local & Multi-Cloud Hybrid Engine
-* **Idea:** Keep user data on-device whenever possible without sacrificing high-intelligence cloud fallbacks.
-* **Implementation:** First-class support for local models via Ollama (e.g., `qwen3:4b`, `llama3`). When cloud intelligence is needed, requests seamlessly route or fail over through configured providers (OpenAI, Google Gemini, OpenRouter, Groq). API keys remain securely on the server and are never exposed to the client.
+## Agents & automation
 
-### 2. Multi-Agent Roster with Strict Permission Boundaries
-* **Idea:** Instead of a monolithic prompt, dispatch queries to specialized sub-agents with least-privilege tool access.
-* **Implementation:** Seven purpose-built agents with dedicated system prompts and constrained toolsets:
-  * **Orchestrator:** Auto-routes user prompts to the most suitable domain agent.
-  * **Research Agent:** Web search, fact synthesis, and activity citation.
-  * **Code & Debug Agent:** Programming, debugging, and software architecture analysis.
-  * **Electronics / VLSI / Embedded Agent:** Domain expertise in digital design, Verilog/VHDL, microcontrollers, and hardware debugging.
-  * **GATE Tutor:** Structured preparation, conceptual clarity, and problem walkthroughs for competitive technical exams.
-  * **File & Document Agent:** Deep context extraction from uploaded code, text, and PDF files.
-  * **Automation Planner:** Multi-step workflow drafting and task staging.
+BHRAMA runs a real tool-calling agent loop rather than manual toggles.
 
-### 3. Guarded Human-in-the-Loop Action Planner
-* **Idea:** Prevent autonomous agents from executing unverified or destructive system operations.
-* **Implementation:**
-  * Strict classification: safe read operations run immediately, while high-impact actions (screen capture, app launching) require browser confirmation.
-  * Destructive commands (shell scripts, file deletion, financial transactions, credentials) are strictly denied by design.
-  * Multi-step plans generate structured steps with estimated risk levels (low/medium/high) that require explicit user approval before execution.
+- **Roster:** seven configurable agents — Orchestrator (auto-routing), Research, Code & Debug, Electronics/VLSI/Embedded, GATE Tutor, File & Document, and Automation Planner. Each has its own instructions, can be enabled or disabled, set as default, and granted a specific tool set. Agents cannot escalate their own permissions: a tool that is not granted is never offered to the model.
+- **Tools:** `web_search`, `memory_search`, `memory_save`, `activity_read`, `document_context`, `create_plan`, `screen_analysis`, `launch_app`. Function calling is implemented for OpenAI-compatible providers (OpenRouter/OpenAI/Groq), Ollama, and Gemini (`functionDeclarations`/`functionResponse`).
+- **Permission manager:** every call is classified before running. Safe tools execute immediately and are logged; `screen_analysis` and `launch_app` produce an approval request you must accept in the browser; destructive actions (file deletion, formatting, shell commands, passwords, payments, account or security changes) are always refused.
+- **Planner:** `create_plan` saves a 2–6 step plan to PostgreSQL with a risk level (low/medium/high, judged on the tools the model actually requested). Plans cannot execute until you approve them, and approval-gated or user-only steps are reported rather than run.
+- **Agent mode** is on by default in the composer; each reply shows a tool trace of what was called and its outcome. Turn it off for plain chat with manual tools.
 
-### 4. Multimodal Screen & Document Intelligence
-* **Idea:** Real-time visual context and document understanding without continuous intrusive background surveillance.
-* **Implementation:**
-  * **On-Demand Screen Capture:** Screen analysis is strictly ephemeral and initiated by explicit user consent via the browser's native screen picker.
-  * **Client-Side OCR:** Uses in-browser Tesseract.js so extracted image text never leaves the machine.
-  * **Document Parsing:** Instant text extraction for PDFs, code files, and documents for RAG and chat analysis.
+## Accounts & sync
 
-### 5. Floating Desktop Assistant (Document Picture-in-Picture)
-* **Idea:** Deliver an always-on-top, persistent assistant widget without requiring heavy desktop runtimes (like Electron) or invasive background system daemons.
-* **Implementation:** Employs the modern **Document Picture-in-Picture API** in Chromium browsers to pop the assistant into a compact, floating window that overlays other applications while remaining sandboxed.
+BHRAMA has a built-in account system (this codebase has no Firebase project or credentials, so a Firebase swap-in is a later option):
 
-### 6. Companion Chrome Extension
-* **Idea:** Bring webpage context directly into the assistant in a single click.
-* **Implementation:** A lightweight Manifest V3 companion extension (`chrome_extension/`) that extracts current-page summaries or selected text and hands them off to BHRAMA without tracking browsing history.
+- **Auth**: `POST /api/auth` with `{action: "register"|"login"|"logout"}`, `GET /api/auth/me`. Passwords are scrypt-hashed in PostgreSQL; sessions are 30-day bearer tokens stored only as SHA-256 hashes.
+- **Scoping**: conversations, memories, extractions, plans and activity are per-user (legacy/anonymous rows stay visible to their creator after sign-in).
+- **Handoff**: the extension calls `POST /api/auth/handoff` to mint a one-time 90-second code, opens the workspace with `?bhrama_code=…`, and the workspace exchanges it via `POST /api/auth/exchange` for its own session. Tokens are never shared between surfaces; codes are single-use and expire after 90 seconds.
 
----
+## Chrome extension
 
-## 🚀 Future Prototype Roadmap
+`chrome_extension/` is a full Manifest V3 assistant (see its README): floating on-page sidebar with chat, themes and voice; quick-chat popup; page summarize/analyze/selection/code-error tools; user-approved screenshot analysis; Tavily web search; account sign-in; secure website handoff; dashboard link; and an optional **Tab Insights** monitor (configurable interval, start/pause/stop, notifications) that only watches the active tab after explicit start and never reads form fields or passwords. No API keys live in the extension — everything routes through the background service worker to the BHRAMA server.
 
-These conceptual ideas are slated for future iteration:
-- [ ] **Native Desktop Shell / Sidecar:** Optional lightweight Rust/Tauri or PySide6 wrapper for native system tray integration and global hotkeys.
-- [ ] **Semantic Vector Memory:** Integrating `pgvector` or local LanceDB for semantic search across conversations, notes, and extractions.
-- [ ] **Real-Time Voice Assistant:** Bidirectional streaming audio with wake-word detection (e.g., Gemini Live API / WebRTC).
-- [ ] **Local Model Fine-Tuning:** Custom LoRA adapters for engineering notes and personal knowledge management.
+## Useful routes
 
----
+- `GET /api/health` — PostgreSQL health
+- `GET /api/status` — provider readiness, with no secret values
+- `POST /api/chat` — provider chat with persisted history
+- `POST /api/search` — Tavily search
+- `GET/POST/DELETE /api/memories` — user-owned memory CRUD
+- `GET/DELETE /api/conversations` — recent conversations / clear history
+- `POST /api/vision` — user-confirmed screenshot analysis
+- `POST /api/files` — text/PDF extraction for a user-selected file
+- `GET/POST/DELETE /api/extractions` — saved extracted text
+- `POST /api/agent` — agent turn with tool calling, traces and approval requests
+- `GET/POST /api/agents` — agent roster configuration
+- `GET/DELETE /api/agent/plans`, `GET/POST/DELETE /api/agent/plans/[id]` — plan list, approve, execute
+- `POST /api/voice` — ElevenLabs speech audio
+- `POST /api/actions` — safe allowlist and activity logging
 
-## 🛠️ Tech Stack
+## Verification
 
-* **Framework:** Next.js 16 (App Router) + React 19 + TypeScript
-* **Database & ORM:** PostgreSQL + Drizzle ORM
-* **Styling:** Tailwind CSS (Dark Cyberpunk / Desktop HUD aesthetic)
-* **AI Providers:** Ollama (Local), Google Gemini, OpenAI, OpenRouter, Groq
-* **Tools & Multimodal:** Tesseract.js (Local OCR), PDF-Parse, Tavily API (Search), ElevenLabs (TTS)
-* **Browser Extension:** Chrome Manifest V3
-
----
-
-## 🏁 Quickstart / Running Locally
-
-### Prerequisites
-* Node.js 22+ (or supported Next.js 16 runtime)
-* PostgreSQL instance
-* (Optional) [Ollama](https://ollama.ai/) running locally: `ollama pull qwen3:4b`
-
-### Steps
-1. **Clone and install dependencies:**
-   ```bash
-   git clone https://github.com/aniketpatil007-spoiler/BHRAMA.git
-   cd BHRAMA
-   npm install
-   ```
-
-2. **Configure environment variables:**
-   ```bash
-   cp .env.example .env
-   ```
-   Edit `.env` to configure your `DATABASE_URL` and desired API keys (Ollama works out of the box with zero cloud keys).
-
-3. **Initialize the database:**
-   ```bash
-   npx drizzle-kit push
-   ```
-
-4. **Start the development server:**
-   ```bash
-   npm run dev
-   ```
-   Open `http://localhost:3000` in Chrome or Edge.
-
-5. **(Optional) Load Chrome Extension:**
-   * Open `chrome://extensions` in Google Chrome.
-   * Enable **Developer mode** (top right).
-   * Click **Load unpacked** and select the `chrome_extension/` directory.
-
----
-
-## 📂 Repository Structure
-
-```
-BHRAMA/
-├── chrome_extension/        # Companion Manifest V3 browser extension
-│   ├── manifest.json
-│   ├── popup.html / js / css
-│   └── background.js / content.js
-├── src/
-│   ├── app/                 # Next.js App Router (Pages & API endpoints)
-│   │   ├── api/
-│   │   │   ├── actions/     # Safe desktop action allowlist & activity logs
-│   │   │   ├── agent/       # Agent execution engine & plan management
-│   │   │   ├── agents/      # Agent roster configuration CRUD
-│   │   │   ├── chat/        # Multi-provider chat endpoint
-│   │   │   ├── files/       # Document text & PDF extraction
-│   │   │   ├── memories/    # User memory store
-│   │   │   ├── search/      # Tavily search integration
-│   │   │   ├── vision/      # Screenshot & image analysis
-│   │   │   └── voice/       # ElevenLabs speech synthesis
-│   │   ├── globals.css      # Dark desktop HUD styling
-│   │   └── page.tsx         # Assistant client entry point
-│   ├── components/          # UI components (Assistant app, Agents panel)
-│   ├── db/                  # Drizzle ORM schema & database connection
-│   └── lib/                 # Core logic (Agent engine, tools, OCR, providers)
-├── .env.example             # Template for local & cloud provider keys
-├── drizzle.config.json      # Drizzle kit configuration
-└── package.json
-```
-
----
-
-## 🔒 Safety & Privacy Principles
-
-1. **No Silent Surveillance:** Screen capture and file analysis always require explicit, per-action user consent.
-2. **Local Inference First:** Ollama allows 100% offline, private usage without sending data to third parties.
-3. **No Unrestricted Execution:** No arbitrary shell or command execution. Desktop actions use registered URL protocols with strict allowlists.
-4. **Secret Isolation:** API keys are processed strictly in server-side Next.js route handlers and are never transmitted to client browsers.
-
----
-
-## 📄 License
-
-MIT License. Designed and developed as a personal AI assistant prototype.
+The app is type-checked and production-built as part of the project validation. Provider integrations require their corresponding environment secrets and live provider services for end-to-end verification; the API status screen makes those dependencies explicit.

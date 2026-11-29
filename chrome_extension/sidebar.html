@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BHRAMA AI Sidebar</title>
+  <link rel="stylesheet" href="sidebar.css" />
+</head>
+<body data-theme="dark">
+  <div class="side-shell">
+    <header class="side-head">
+      <div class="side-brand">
+        <div class="side-orb"></div>
+        <div class="side-brand-text">
+          <strong>BHRAMA</strong>
+          <span class="side-status" id="ws-status">Connecting…</span>
+        </div>
+      </div>
+      <div class="side-head-tools">
+        <button id="theme-btn" class="side-icon-btn" title="Toggle theme">◐</button>
+        <button id="voice-btn" class="side-icon-btn on" title="Toggle voice responses">🔊</button>
+        <button id="history-toggle-btn" class="side-icon-btn" title="Conversation history">🕒</button>
+      </div>
+    </header>
+
+    <!-- Account Banner -->
+    <section class="side-account">
+      <div id="account-signedout" class="account-card signedout">
+        <p>Sign in to sync your chats, memories, and preferences with your BHRAMA workspace.</p>
+        <div class="account-inputs">
+          <input id="login-email" type="email" placeholder="Email address" autocomplete="off" />
+          <input id="login-password" type="password" placeholder="Password" autocomplete="off" />
+        </div>
+        <div class="account-actions">
+          <button id="login-btn" class="side-btn primary small">Sign in</button>
+          <button id="register-btn" class="side-btn small">Create account</button>
+        </div>
+        <div id="auth-error" class="side-error" hidden></div>
+      </div>
+      <div id="account-signedin" class="account-card signedin" hidden>
+        <div class="user-row">
+          <span id="user-avatar" class="user-avatar">B</span>
+          <div class="user-meta">
+            <strong id="user-name">User</strong>
+            <span id="user-email">user@example.com</span>
+          </div>
+          <button id="logout-btn" class="side-btn subtle small" title="Sign out">Sign out</button>
+        </div>
+        <div class="handoff-row">
+          <button id="handoff-btn" class="side-btn small" title="Sync this session to the website">Open website with account</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Model / Provider Selector -->
+    <section class="side-provider-bar">
+      <div class="selector-group">
+        <label for="provider-select">PROVIDER</label>
+        <select id="provider-select">
+          <option value="openrouter" selected>OpenRouter</option>
+          <option value="openai">OpenAI</option>
+          <option value="gemini">Gemini</option>
+          <option value="groq">Groq</option>
+          <option value="ollama">Ollama</option>
+        </select>
+      </div>
+      <div class="selector-group">
+        <label for="model-select">MODEL</label>
+        <select id="model-select">
+          <option value="openai/gpt-4o-mini">gpt-4o-mini</option>
+          <option value="google/gemini-2.5-flash">gemini-2.5-flash</option>
+          <option value="meta-llama/llama-3.3-70b-instruct">llama-3.3-70b</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- History Drawer (hidden by default) -->
+    <section id="history-drawer" class="history-drawer" hidden>
+      <div class="history-head">
+        <strong>CONVERSATION HISTORY</strong>
+        <button id="new-chat-btn" class="side-btn primary tiny">+ New Chat</button>
+      </div>
+      <div id="history-list" class="history-list">
+        <div class="history-empty">Loading conversations…</div>
+      </div>
+    </section>
+
+    <!-- Quick Page Actions Toolbar -->
+    <section class="side-toolbar">
+      <button class="tool-chip" id="btn-summarize" title="Summarize the active webpage">✦ Summarize page</button>
+      <button class="tool-chip" id="btn-explain" title="Explain currently highlighted text">⌁ Explain selection</button>
+      <button class="tool-chip" id="btn-analyze" title="Analyze active page structure and content">◈ Analyze page</button>
+      <button class="tool-chip" id="btn-errors" title="Inspect console errors on active page">⚠ Page errors</button>
+      <button class="tool-chip" id="btn-screenshot" title="Analyze visible screen with AI">📷 Screenshot</button>
+    </section>
+
+    <!-- Chat Messages View -->
+    <section class="side-chat-area">
+      <div id="side-messages" class="side-messages">
+        <div class="side-welcome">
+          <div class="welcome-orb"></div>
+          <strong>BHRAMA Assistant</strong>
+          <p>Your sidebar companion. Ask questions, analyze the page, inspect code, or search the web.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab Insights Monitor Banner -->
+    <section class="side-monitor">
+      <div class="monitor-line">
+        <span class="monitor-title">TAB INSIGHTS</span>
+        <span id="monitor-badge" class="monitor-badge off">off</span>
+        <select id="monitor-interval" class="monitor-select">
+          <option value="10">10s</option>
+          <option value="30" selected>30s</option>
+          <option value="60">60s</option>
+          <option value="120">2m</option>
+        </select>
+      </div>
+      <div class="monitor-actions">
+        <button id="monitor-start" class="side-btn tiny primary">Start</button>
+        <button id="monitor-pause" class="side-btn tiny" disabled>Pause</button>
+        <button id="monitor-stop" class="side-btn tiny" disabled>Stop</button>
+      </div>
+    </section>
+
+    <!-- Message Composer -->
+    <footer class="side-composer">
+      <div class="composer-box">
+        <textarea id="composer-input" rows="1" placeholder="Ask BHRAMA anything…"></textarea>
+        <div class="composer-btns">
+          <button id="voice-input-btn" class="composer-icon-btn" title="Voice input (Speech to text)">🎤</button>
+          <button id="composer-send" class="composer-send-btn" title="Send message">➤</button>
+        </div>
+      </div>
+      <div class="composer-sub">
+        <button id="open-workspace-btn" class="link-btn">Open full BHRAMA workspace ↗</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="sidebar.js"></script>
+</body>
+</html>

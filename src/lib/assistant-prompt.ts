@@ -19,8 +19,8 @@ export const DEFAULT_MODELS: Record<ProviderId, string> = {
   ollama: process.env.OLLAMA_MODEL || "qwen3:4b",
   openrouter: "openai/gpt-4o-mini",
   openai: "gpt-4o-mini",
-  gemini: "gemini-2.5-flash",
-  groq: "llama-3.3-70b-versatile",
+  gemini: "gemini-3.5-flash-lite",
+  groq: "openai/gpt-oss-120b",
 };
 
 export function isProviderId(value: unknown): value is ProviderId {

@@ -1,9 +1,10 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { db } from "@/db";
 import { conversations, messages } from "@/db/schema";
 import { writeActivity } from "@/lib/activity";
+import { authUserFromRequest, userScope } from "@/lib/auth";
 import { runAgentTurn } from "@/lib/agent-engine";
 import { DEFAULT_MODELS, isProviderId } from "@/lib/assistant-prompt";
 import { ProviderError, type ProviderMessage } from "@/lib/providers";
@@ -36,16 +37,22 @@ export async function POST(request: NextRequest) {
   const documentName = typeof body.documentName === "string" ? body.documentName.slice(0, 180) : undefined;
   const fallbackEnabled = body.fallbackEnabled !== false;
   const candidateId = typeof body.conversationId === "string" && UUID_PATTERN.test(body.conversationId) ? body.conversationId : undefined;
+  const user = await authUserFromRequest(request);
 
   let conversationId = candidateId;
   try {
     const existing = conversationId
-      ? await db.select({ id: conversations.id }).from(conversations).where(eq(conversations.id, conversationId)).limit(1)
+      ? await db
+          .select({ id: conversations.id })
+          .from(conversations)
+          .where(and(eq(conversations.id, conversationId), userScope(conversations.userId, user)))
+          .limit(1)
       : [];
     if (!conversationId || existing.length === 0) {
       conversationId = randomUUID();
       await db.insert(conversations).values({
         id: conversationId,
+        userId: user?.id ?? null,
         title: userText.replace(/\s+/g, " ").slice(0, 80) || "Agent task",
         provider,
         model,
@@ -73,6 +80,7 @@ export async function POST(request: NextRequest) {
       context,
       documentText,
       documentName,
+      userId: user?.id ?? null,
       provider,
       model,
       fallbackEnabled,
@@ -86,6 +94,8 @@ export async function POST(request: NextRequest) {
       result.toolTrace.length > 0
         ? `${agentKey} used ${result.toolTrace.map((entry) => `${entry.name} (${entry.status})`).join(", ")}.`
         : `${agentKey} answered without tools.`,
+      "completed",
+      user?.id ?? null,
     );
 
     return Response.json({
@@ -100,7 +110,7 @@ export async function POST(request: NextRequest) {
       planId: result.planId,
     });
   } catch (error) {
-    await writeActivity("Agent turn", `Could not complete with ${agentKey}.`, "blocked");
+    await writeActivity("Agent turn", `Could not complete with ${agentKey}.`, "blocked", user?.id ?? null);
     if (error instanceof ProviderError) return Response.json({ error: error.message, conversationId }, { status: error.status });
     return Response.json({ error: "BHRAMA's agent could not complete this turn. Check the database and provider setup.", conversationId }, { status: 500 });
   }

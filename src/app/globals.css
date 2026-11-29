@@ -532,6 +532,9 @@ a { color: inherit; text-decoration: none; }
 .float-launch-button { min-height: 31px; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; border: 1px solid rgba(161,221,178,.22); border-radius: 6px; background: rgba(105,164,120,.09); color: #bce6c7; font-size: 9px; cursor: pointer; transition: .16s; }
 .float-launch-button:hover, .float-launch-button.is-active { border-color: rgba(170,235,189,.45); background: rgba(102,173,122,.17); color: #d4f2dc; }
 .float-launch-button .icon { color: #a8e5b8; }
+.extension-download-button { min-height: 31px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid rgba(56,189,248,.35); border-radius: 6px; background: rgba(14,165,233,.12); color: #38bdf8; font-size: 9px; font-weight: 600; text-decoration: none; cursor: pointer; transition: .16s; }
+.extension-download-button:hover { border-color: rgba(56,189,248,.7); background: rgba(14,165,233,.22); color: #7dd3fc; }
+.extension-download-button .icon { color: #38bdf8; }
 .pip-document { width: 100%; height: 100%; overflow: hidden; background: #0c0d10; color: var(--text); }
 #bhrama-floating-root { width: 100%; height: 100%; min-height: 100%; }
 .pip-assistant { position: relative; width: 100%; height: 100vh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 10px; background: radial-gradient(ellipse at 0 0,rgba(92,157,111,.11),transparent 51%), #0e1013; color: #eceee9; }
@@ -751,6 +754,27 @@ a { color: inherit; text-decoration: none; }
 .credential-input-row input::placeholder { color: #6f7379; font-family: Inter, ui-sans-serif, sans-serif; }
 .credential-input-row input:focus-visible { outline: 0; border-color: rgba(160,224,178,.45); }
 .credential-input-row .primary-button { flex: 0 0 auto; }
+
+.sign-in-button { min-height: 31px; display: inline-flex; align-items: center; gap: 6px; padding: 0 11px; border: 1px solid rgba(160,224,178,.34); border-radius: 6px; background: rgba(96,163,113,.14); color: #c8efd5; font-size: 10px; font-weight: 600; cursor: pointer; transition: .16s; }
+.sign-in-button:hover { background: rgba(96,163,113,.24); border-color: rgba(170,235,189,.5); }
+.account-chip { display: flex; align-items: center; gap: 8px; height: 37px; padding: 3px 10px 3px 3px; border: 1px solid rgba(160,224,178,.26); border-radius: 20px; background: rgba(23,26,22,.8); cursor: pointer; }
+.account-chip:hover { border-color: rgba(170,235,189,.45); }
+.account-avatar { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; color: #0f241a; background: linear-gradient(140deg,#bdf2cf,#8fd8a9); font-size: 12px; font-weight: 700; }
+.account-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.account-copy strong { color: #e4e8e1; font-size: 9px; font-weight: 600; }
+.account-copy span { color: #8fd0a8; font-size: 7px; }
+.auth-modal { width: min(100%, 470px); }
+.auth-form { display: flex; flex-direction: column; gap: 10px; margin-top: 13px; }
+.auth-field { display: flex; flex-direction: column; gap: 6px; }
+.auth-field span { color: #8a948c; font-size: 8px; font-weight: 700; letter-spacing: .12em; }
+.auth-field input { height: 38px; padding: 0 11px; border: 1px solid #33363d; border-radius: 7px; outline: 0; background: #121418; color: #e2e5df; font-size: 11px; }
+.auth-field input::placeholder { color: #6d7178; }
+.auth-field input:focus-visible { outline: 0; border-color: rgba(164,225,181,.5); box-shadow: 0 0 0 3px rgba(128,206,153,.06); }
+.auth-error { margin: 0; }
+.auth-submit { min-height: 40px; font-size: 11px; }
+.auth-switch { display: flex; align-items: center; justify-content: space-between; margin-top: 13px; padding-top: 11px; border-top: 1px solid #26292f; color: #8a8d93; font-size: 9px; }
+.auth-switch button { padding: 0; border: 0; background: transparent; color: #b9e8c6; font-size: 9px; font-weight: 600; cursor: pointer; }
+.auth-switch button:hover { color: #d4f2dc; }
 
 @media (max-width: 1020px) { .agents-grid { grid-template-columns: 1fr; }.permission-columns { grid-template-columns: 1fr; } }
 @media (max-width: 760px) {

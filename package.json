@@ -1,14 +1,14 @@
 {
-  "name": "bhrama-ai-assistant",
-  "version": "0.1.0",
-  "description": "BHRAMA: Privacy-conscious personal AI assistant prototype with multi-agent orchestration, local Ollama + multi-cloud fallback, screen analysis, and guarded action planner.",
+  "name": "nextjs-postgresql-template",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:extension": "node scripts/build-extension.js",
+    "package:extension": "node scripts/build-extension.js"
   },
   "dependencies": {
     "dotenv": "17.3.1",

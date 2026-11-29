@@ -22,7 +22,7 @@ export type PendingApproval =
 
 export type PlanStep = { title: string; detail: string; tool: string; input?: string };
 
-type ToolContext = { documentText?: string; documentName?: string };
+type ToolContext = { documentText?: string; documentName?: string; userId?: string | null };
 
 type ToolOutcome = {
   status: ToolTraceEntry["status"];
@@ -167,13 +167,14 @@ function parsePlan(raw: string): ParsedPlan {
   return { steps, risk };
 }
 
-async function createPlan(goal: string, stepsRaw: string, agentKey: string): Promise<ToolOutcome> {
+async function createPlan(goal: string, stepsRaw: string, agentKey: string, userId?: string | null): Promise<ToolOutcome> {
   const { steps, risk } = parsePlan(stepsRaw);
   if (steps.length === 0) {
     return { status: "failed", content: "The plan had no usable steps. Provide 2-6 concrete steps with a title, detail and tool.", summary: "Plan rejected (no valid steps)" };
   }
   try {
     const [saved] = await db.insert(agentRuns).values({
+      userId: userId ?? null,
       agentKey,
       goal: goal.slice(0, 2000),
       plan: JSON.stringify(steps),
@@ -240,8 +241,8 @@ async function executeTool(name: string, args: Record<string, unknown>, ctx: Too
       return outcome;
     }
     case "create_plan": {
-      const outcome = await createPlan(stringArg(args.goal, "Requested task"), stringArg(args.steps, "[]"), agentKey);
-      await writeActivity("Agent plan created", outcome.summary);
+      const outcome = await createPlan(stringArg(args.goal, "Requested task"), stringArg(args.steps, "[]"), agentKey, ctx.userId);
+      await writeActivity("Agent plan created", outcome.summary, "completed", ctx.userId);
       return outcome;
     }
     default: {
@@ -258,6 +259,7 @@ export async function runAgentTurn(input: {
   context?: string;
   documentText?: string;
   documentName?: string;
+  userId?: string | null;
   provider: ProviderId;
   model: string;
   fallbackEnabled?: boolean;
@@ -266,7 +268,7 @@ export async function runAgentTurn(input: {
   const agent = input.agentKey === "auto" ? null : await getAgent(input.agentKey);
   const systemPrompt = buildAgentPrompt(agent, roster);
   const tools = toolSpecsFor(agentToolList(agent ?? roster.find((item) => item.key === "auto") ?? null));
-  const toolContext: ToolContext = { documentText: input.documentText, documentName: input.documentName };
+  const toolContext: ToolContext = { documentText: input.documentText, documentName: input.documentName, userId: input.userId };
   const agentKey = agent?.key ?? "auto";
 
   const firstUserText = input.context

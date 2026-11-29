@@ -9,6 +9,7 @@ import {
 import type { FormEvent, KeyboardEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { downloadTextFile, OCR_LANGUAGES, recognizeText } from "@/lib/ocr";
+import { apiFetch, getAuthToken, setAuthToken } from "@/lib/client-api";
 import AgentsPanel from "@/components/agents-panel";
 
 type ProviderId = "ollama" | "openrouter" | "openai" | "gemini" | "groq";
@@ -61,6 +62,7 @@ type ExtractionItem = {
   characters: string;
   createdAt: string;
 };
+type AuthUser = { id: string; email: string; name: string };
 type SettingsState = { provider: ProviderId; model: string; fallbackEnabled: boolean; voiceEnabled: boolean };
 type SpeechResultEvent = Event & { results: ArrayLike<ArrayLike<{ transcript?: string }>> };
 type SpeechRecognitionLike = {
@@ -86,8 +88,8 @@ const MODEL_OPTIONS: Record<ProviderId, string[]> = {
   ollama: ["qwen3:4b", "qwen3:8b", "gemma3"],
   openrouter: ["openai/gpt-4o-mini", "google/gemini-2.5-flash", "meta-llama/llama-3.3-70b-instruct"],
   openai: ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1"],
-  gemini: ["gemini-2.5-flash", "gemini-2.0-flash"],
-  groq: ["llama-3.3-70b-versatile", "openai/gpt-oss-20b", "llama-3.1-8b-instant"],
+  gemini: ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-pro"],
+  groq: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"],
 };
 const NAV_ITEMS: { id: ViewId; label: string; icon: string }[] = [
   { id: "chat", label: "Assistant", icon: "spark" },
@@ -231,6 +233,14 @@ export default function AssistantApp() {
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
   const [keyBusy, setKeyBusy] = useState<string | null>(null);
   const [revealedHelp, setRevealedHelp] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authName, setAuthName] = useState("");
+  const [authError, setAuthError] = useState("");
   const [toast, setToast] = useState("");
   const [compactMode, setCompactMode] = useState(false);
   const [floatingWindow, setFloatingWindow] = useState<Window | null>(null);
@@ -310,7 +320,7 @@ export default function AssistantApp() {
 
   async function refreshStatus() {
     try {
-      const response = await fetch("/api/status", { cache: "no-store" });
+      const response = await apiFetch("/api/status", { cache: "no-store" });
       if (response.ok) setStatus((await response.json()) as AppStatus);
     } catch {
       // Keep the last known service status while the network reconnects.
@@ -319,7 +329,7 @@ export default function AssistantApp() {
 
   async function refreshConversations() {
     try {
-      const response = await fetch("/api/conversations", { cache: "no-store" });
+      const response = await apiFetch("/api/conversations", { cache: "no-store" });
       const data = (await response.json()) as { conversations?: ConversationItem[] };
       if (response.ok) setConversations(data.conversations ?? []);
     } catch {
@@ -329,7 +339,7 @@ export default function AssistantApp() {
 
   async function refreshMemories(query = "") {
     try {
-      const response = await fetch(`/api/memories${query ? `?q=${encodeURIComponent(query)}` : ""}`, { cache: "no-store" });
+      const response = await apiFetch(`/api/memories${query ? `?q=${encodeURIComponent(query)}` : ""}`, { cache: "no-store" });
       const data = (await response.json()) as { memories?: MemoryItem[] };
       if (response.ok) setMemories(data.memories ?? []);
     } catch {
@@ -339,7 +349,7 @@ export default function AssistantApp() {
 
   async function refreshActivity() {
     try {
-      const response = await fetch("/api/activity", { cache: "no-store" });
+      const response = await apiFetch("/api/activity", { cache: "no-store" });
       const data = (await response.json()) as { activity?: ActivityItem[] };
       if (response.ok) setActivity(data.activity ?? []);
     } catch {
@@ -349,7 +359,7 @@ export default function AssistantApp() {
 
   async function refreshCredentials() {
     try {
-      const response = await fetch("/api/credentials", { cache: "no-store" });
+      const response = await apiFetch("/api/credentials", { cache: "no-store" });
       const data = (await response.json()) as { credentials?: CredentialStatus[] };
       if (response.ok) setCredentials(data.credentials ?? []);
     } catch {
@@ -365,7 +375,7 @@ export default function AssistantApp() {
     }
     setKeyBusy(provider);
     try {
-      const response = await fetch("/api/credentials", {
+      const response = await apiFetch("/api/credentials", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ provider, key }),
@@ -388,7 +398,7 @@ export default function AssistantApp() {
     if (!window.confirm(`Remove the stored API key for ${provider}? BHRAMA will stop using it.`)) return;
     setKeyBusy(provider);
     try {
-      const response = await fetch(`/api/credentials?provider=${encodeURIComponent(provider)}`, { method: "DELETE" });
+      const response = await apiFetch(`/api/credentials?provider=${encodeURIComponent(provider)}`, { method: "DELETE" });
       if (!response.ok) throw new Error("That key could not be removed.");
       notify(`Key removed for ${provider}.`);
       await Promise.all([refreshCredentials(), refreshStatus()]);
@@ -401,7 +411,7 @@ export default function AssistantApp() {
 
   async function refreshAgents() {
     try {
-      const response = await fetch("/api/agents", { cache: "no-store" });
+      const response = await apiFetch("/api/agents", { cache: "no-store" });
       const data = (await response.json()) as { agents?: Array<{ key: string; name: string; enabled: boolean; isDefault: boolean }> };
       if (!response.ok) return;
       const roster = data.agents ?? [];
@@ -417,7 +427,7 @@ export default function AssistantApp() {
 
   async function refreshExtractions() {
     try {
-      const response = await fetch("/api/extractions", { cache: "no-store" });
+      const response = await apiFetch("/api/extractions", { cache: "no-store" });
       const data = (await response.json()) as { extractions?: ExtractionItem[] };
       if (response.ok) setExtractionList(data.extractions ?? []);
     } catch {
@@ -436,11 +446,55 @@ export default function AssistantApp() {
       notify("Page context received from the BHRAMA extension. Review it before sending.");
     }
 
+    // Secure login handoff: the extension opens /?bhrama_code=…; the one-time
+    // code is exchanged for a session and the URL is cleaned before reload.
+    const handoffCode = query.get("bhrama_code");
+    if (handoffCode) {
+      window.history.replaceState(null, "", window.location.pathname);
+      void (async () => {
+        try {
+          const response = await apiFetch("/api/auth/exchange", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code: handoffCode }),
+          });
+          const data = (await response.json()) as { token?: string; user?: AuthUser; error?: string };
+          if (response.ok && data.token && data.user) {
+            setAuthToken(data.token);
+            setAuthUser(data.user);
+            notify(`Signed in as ${data.user.name || data.user.email}. Your workspace is now synced.`);
+          }
+        } catch {
+          // Expired or used code; the user can sign in manually.
+        }
+      })();
+    }
+
+    const onUnauthorized = () => {
+      setAuthUser(null);
+      setAuthToken(null);
+      setAuthOpen(true);
+    };
+    window.addEventListener("bhrama:unauthorized", onUnauthorized);
+
     let cancelled = false;
     const load = async () => {
+      if (getAuthToken()) {
+        try {
+          const me = await apiFetch("/api/auth/me");
+          if (me.ok) {
+            const data = (await me.json()) as { user?: AuthUser };
+            setAuthUser(data.user ?? null);
+          } else {
+            setAuthToken(null);
+          }
+        } catch {
+          setAuthToken(null);
+        }
+      }
       const [settingsResult, statusResult] = await Promise.allSettled([
-        fetch("/api/settings", { cache: "no-store" }).then((response) => response.json()),
-        fetch("/api/status", { cache: "no-store" }).then((response) => response.json()),
+        apiFetch("/api/settings", { cache: "no-store" }).then((response) => response.json()),
+        apiFetch("/api/status", { cache: "no-store" }).then((response) => response.json()),
       ]);
       if (cancelled) return;
       if (settingsResult.status === "fulfilled") {
@@ -463,6 +517,7 @@ export default function AssistantApp() {
     const statusInterval = setInterval(() => void refreshStatus(), 30_000);
     return () => {
       cancelled = true;
+      window.removeEventListener("bhrama:unauthorized", onUnauthorized);
       clearInterval(statusInterval);
       if (toastTimer.current) clearTimeout(toastTimer.current);
       recognitionRef.current?.stop();
@@ -524,7 +579,7 @@ export default function AssistantApp() {
     setFallbackEnabled(next.fallbackEnabled);
     setVoiceEnabled(next.voiceEnabled);
     try {
-      const response = await fetch("/api/settings", {
+      const response = await apiFetch("/api/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(next),
@@ -552,7 +607,7 @@ export default function AssistantApp() {
   async function openConversation(id: string) {
     if (loading) return;
     try {
-      const response = await fetch(`/api/conversations/${id}`, { cache: "no-store" });
+      const response = await apiFetch(`/api/conversations/${id}`, { cache: "no-store" });
       const data = (await response.json()) as { messages?: Array<{ id: string; role: string; content: string; createdAt: string }>; conversation?: ConversationItem; error?: string };
       if (!response.ok) throw new Error(data.error || "Conversation could not be opened.");
       const next = (data.messages ?? []).filter((item): item is { id: string; role: "user" | "assistant"; content: string; createdAt: string } => item.role === "user" || item.role === "assistant");
@@ -574,7 +629,7 @@ export default function AssistantApp() {
     setSearchBusy(true);
     setSearchError("");
     try {
-      const response = await fetch("/api/search", {
+      const response = await apiFetch("/api/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query: value }),
@@ -593,6 +648,48 @@ export default function AssistantApp() {
     } finally {
       setSearchBusy(false);
     }
+  }
+
+  async function submitAuth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (authBusy) return;
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      const response = await apiFetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: authMode, email: authEmail, password: authPassword, name: authName }),
+      });
+      const data = (await response.json()) as { token?: string; user?: AuthUser; error?: string };
+      if (!response.ok || !data.token || !data.user) throw new Error(data.error || "That sign-in could not be completed.");
+      setAuthToken(data.token);
+      setAuthUser(data.user);
+      setAuthOpen(false);
+      setAuthEmail("");
+      setAuthPassword("");
+      setAuthName("");
+      notify(
+        authMode === "register"
+          ? `Welcome, ${data.user.name || data.user.email}. Your workspace is now synced to this account.`
+          : "Signed in. Conversations, memories, settings and plans now sync to your account.",
+      );
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "That sign-in could not be completed.");
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function signOut() {
+    try {
+      await apiFetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "logout" }) });
+    } catch {
+      // The local session is cleared regardless.
+    }
+    setAuthToken(null);
+    setAuthUser(null);
+    notify("Signed out. You can still use BHRAMA on this device.");
   }
 
   async function sendMessage(override?: string, contextOverride?: string, focusAfterSend = true) {
@@ -630,7 +727,7 @@ export default function AssistantApp() {
     }
 
     try {
-      const response = await fetch(agentMode ? "/api/agent" : "/api/chat", {
+      const response = await apiFetch(agentMode ? "/api/agent" : "/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -750,7 +847,7 @@ export default function AssistantApp() {
     if (!text.trim()) return;
     if (status?.services.elevenlabs) {
       try {
-        const response = await fetch("/api/voice", {
+        const response = await apiFetch("/api/voice", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text }),
@@ -830,7 +927,7 @@ export default function AssistantApp() {
     setScreenBusy(true);
     try {
       const still = await captureStillImage(sourceWindow, { maxDimension: 1500, format: "image/jpeg", quality: 0.74 });
-      const response = await fetch("/api/vision", {
+      const response = await apiFetch("/api/vision", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ image: still.imageData, mimeType: "image/jpeg", prompt, provider, model, fallbackEnabled }),
@@ -925,7 +1022,7 @@ export default function AssistantApp() {
     try {
       const form = new FormData();
       form.append("file", file);
-      const response = await fetch("/api/files", { method: "POST", body: form });
+      const response = await apiFetch("/api/files", { method: "POST", body: form });
       const data = (await response.json()) as { content?: string; name?: string; error?: string; truncated?: boolean };
       if (!response.ok) throw new Error(data.error || "This document could not be read.");
       const text = (data.content ?? "").trim();
@@ -958,7 +1055,7 @@ export default function AssistantApp() {
       return;
     }
     try {
-      const response = await fetch("/api/extractions", {
+      const response = await apiFetch("/api/extractions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -981,7 +1078,7 @@ export default function AssistantApp() {
 
   async function deleteExtraction(id: string) {
     try {
-      const response = await fetch(`/api/extractions?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      const response = await apiFetch(`/api/extractions?id=${encodeURIComponent(id)}`, { method: "DELETE" });
       if (!response.ok) throw new Error("The extraction could not be deleted.");
       void refreshExtractions();
       notify("Extraction deleted.");
@@ -993,7 +1090,7 @@ export default function AssistantApp() {
   async function clearExtractions() {
     if (!window.confirm("Delete every saved extraction? This cannot be undone.")) return;
     try {
-      const response = await fetch("/api/extractions?all=true", { method: "DELETE" });
+      const response = await apiFetch("/api/extractions?all=true", { method: "DELETE" });
       if (!response.ok) throw new Error("Extractions could not be cleared.");
       void refreshExtractions();
       notify("Saved extractions cleared.");
@@ -1032,7 +1129,7 @@ export default function AssistantApp() {
     const text = extractText.trim();
     if (!text) return;
     try {
-      const response = await fetch("/api/memories", {
+      const response = await apiFetch("/api/memories", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content: text.slice(0, 5000), category: "note" }),
@@ -1065,7 +1162,7 @@ export default function AssistantApp() {
     try {
       const form = new FormData();
       form.append("file", file);
-      const response = await fetch("/api/files", { method: "POST", body: form });
+      const response = await apiFetch("/api/files", { method: "POST", body: form });
       const data = (await response.json()) as { name?: string; content?: string; error?: string; truncated?: boolean };
       if (!response.ok) throw new Error(data.error || "This file could not be read.");
       setFileName(data.name ?? file.name);
@@ -1085,7 +1182,7 @@ export default function AssistantApp() {
     event.preventDefault();
     if (!memoryDraft.trim()) return;
     try {
-      const response = await fetch("/api/memories", {
+      const response = await apiFetch("/api/memories", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content: memoryDraft, category: memoryCategory }),
@@ -1103,7 +1200,7 @@ export default function AssistantApp() {
 
   async function deleteMemory(id: string) {
     try {
-      const response = await fetch(`/api/memories?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      const response = await apiFetch(`/api/memories?id=${encodeURIComponent(id)}`, { method: "DELETE" });
       if (!response.ok) throw new Error("Memory could not be deleted.");
       void refreshMemories(memoryQuery);
       void refreshActivity();
@@ -1116,7 +1213,7 @@ export default function AssistantApp() {
   async function clearHistory() {
     if (!window.confirm("Clear every saved conversation? This cannot be undone.")) return;
     try {
-      const response = await fetch("/api/conversations", { method: "DELETE" });
+      const response = await apiFetch("/api/conversations", { method: "DELETE" });
       if (!response.ok) throw new Error("History could not be cleared.");
       setMessages([]);
       setConversationId(null);
@@ -1143,7 +1240,7 @@ export default function AssistantApp() {
 
     const app = request.app ?? "chrome";
     try {
-      const response = await fetch("/api/actions", {
+      const response = await apiFetch("/api/actions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: app, confirmed: true }),
@@ -1161,7 +1258,7 @@ export default function AssistantApp() {
   async function confirmAction() {
     if (!pendingAction) return;
     try {
-      const response = await fetch("/api/actions", {
+      const response = await apiFetch("/api/actions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: pendingAction, confirmed: true }),
@@ -1260,8 +1357,16 @@ export default function AssistantApp() {
               </select><Icon name="down" size={13}/>
             </label>
             <button className={`float-launch-button ${floatingWindow ? "is-active" : ""}`} aria-label="Open always-on-top BHRAMA assistant" title="Keep BHRAMA above your other windows" onClick={() => void openFloatingAssistant()}><Icon name="screen" size={14}/><span>{floatingWindow ? "On screen" : "Float"}</span></button>
+            <a href="/api/download-extension" download="BHRAMA_Chrome_Extension.zip" className="extension-download-button" title="Download compiled Chrome Extension (Manifest V3)"><Icon name="down" size={13}/><span>Extension</span></a>
             <button className={`icon-button compact-toggle ${compactMode ? "is-active" : ""}`} aria-label="Toggle compact assistant mode" title="Compact mode" onClick={() => setCompactMode((value) => !value)}><Icon name="screen" size={17}/></button>
-            <button className="top-avatar" title="Open settings" onClick={() => setView("settings")}>B</button>
+            {authUser ? (
+              <button className="account-chip" title={`Signed in as ${authUser.name || authUser.email} · open settings`} onClick={() => setView("settings")}>
+                <span className="account-avatar">{(authUser.name || authUser.email).charAt(0).toUpperCase()}</span>
+                <span className="account-copy"><strong>{(authUser.name || authUser.email).split(/[\s@.]/)[0]}</strong><span>Synced account</span></span>
+              </button>
+            ) : (
+              <button className="sign-in-button" onClick={() => setAuthOpen(true)}><Icon name="spark" size={13}/> Sign in</button>
+            )}
           </div>
         </header>
 
@@ -1635,7 +1740,20 @@ export default function AssistantApp() {
 
                 <div className="settings-section voice-settings"><div className="settings-section-heading"><div><h2>Voice</h2><p>Speak only when you choose, or enable speech for new replies.</p></div><span className="settings-section-icon"><Icon name="volume" size={18}/></span></div><div className="setting-toggle-row"><div className="toggle-copy"><strong>Speak new responses</strong><span>{status?.services.elevenlabs ? "ElevenLabs is configured; browser speech is the fallback." : "Uses built-in browser text-to-speech when available."}</span></div><button className={`toggle-switch ${voiceEnabled ? "on" : ""}`} role="switch" aria-checked={voiceEnabled} aria-label="Enable voice output" onClick={() => void saveSettings({ voiceEnabled: !voiceEnabled })}><i></i></button></div><div className="voice-tools-row"><button className="outline-button" onClick={() => browserSpeak("Hello, I am BHRAMA. Your voice controls are ready.")}><Icon name="volume" size={15}/> Test browser voice</button><button className="outline-button" onClick={stopSpeaking}><Icon name="stop" size={15}/> Stop speaking</button><span className="voice-privacy"><Icon name="mic" size={13}/> Voice input starts only after you tap the microphone.</span></div></div>
 
-                <div className="settings-section data-settings"><div className="settings-section-heading"><div><h2>Data & privacy</h2><p>Manage your saved conversations and understand where data goes.</p></div><span className="settings-section-icon"><Icon name="shield" size={18}/></span></div><div className="data-control-row"><div><strong>Conversation history</strong><span>{conversations.length} saved {conversations.length === 1 ? "conversation" : "conversations"} in this workspace</span></div><button className="danger-outline-button" onClick={() => void clearHistory()}><Icon name="trash" size={14}/> Clear history</button></div><div className="data-disclosure"><Icon name="lock" size={15}/><span>Chats and memories are stored in this app’s PostgreSQL database. Cloud providers and Tavily receive content only when you select those services and send a request. Screen captures require a separate confirmation and are not stored by BHRAMA.</span></div><div className="extension-row"><div className="extension-mark"><Icon name="globe" size={17}/></div><div><strong>Chrome companion</strong><span>Load the unpacked extension from <code>chrome_extension/</code>. It opens BHRAMA with a prompt for your review.</span></div><span className="extension-tag">MANIFEST V3</span></div><div className="shortcut-row"><span className="shortcut-key">Ctrl</span><span className="shortcut-plus">+</span><span className="shortcut-key">Alt</span><span className="shortcut-plus">+</span><span className="shortcut-key">B</span><span>Focus chat while this BHRAMA tab is open</span></div></div>
+                <div className="settings-section data-settings"><div className="settings-section-heading"><div><h2>Data & privacy</h2><p>Manage your saved conversations and understand where data goes.</p></div><span className="settings-section-icon"><Icon name="shield" size={18}/></span></div><div className="data-control-row"><div><strong>Account</strong><span>{authUser ? `Signed in as ${authUser.email} · conversations, memories, settings and plans sync to this account` : "Not signed in · data is stored for this device only. Sign in to sync it to your account and the Chrome extension."}</span></div>{authUser ? <button className="danger-outline-button" onClick={() => void signOut()}><Icon name="close" size={14}/> Sign out</button> : <button className="primary-button" onClick={() => setAuthOpen(true)}>Sign in</button>}</div><div className="data-control-row"><div><strong>Conversation history</strong><span>{conversations.length} saved {conversations.length === 1 ? "conversation" : "conversations"} in this workspace</span></div><button className="danger-outline-button" onClick={() => void clearHistory()}><Icon name="trash" size={14}/> Clear history</button></div><div className="data-disclosure"><Icon name="lock" size={15}/><span>Chats and memories are stored in this app’s PostgreSQL database. Cloud providers and Tavily receive content only when you select those services and send a request. Screen captures require a separate confirmation and are not stored by BHRAMA.</span></div><div className="extension-row">
+  <div className="extension-mark"><Icon name="globe" size={17}/></div>
+  <div className="extension-copy">
+    <strong>Chrome Extension (Manifest V3)</strong>
+    <span>Install the floating assistant, side panel, and webpage tools into Google Chrome.</span>
+    <div style={{ marginTop: "8px", display: "flex", gap: "8px", alignItems: "center" }}>
+      <a href="/api/download-extension" download="BHRAMA_Chrome_Extension.zip" className="primary-button" style={{ display: "inline-flex", textDecoration: "none", alignItems: "center", gap: "6px" }}>
+        <Icon name="down" size={14}/> Download Chrome Extension (.zip)
+      </a>
+    </div>
+  </div>
+  <span className="extension-tag">MANIFEST V3</span>
+</div>
+<div className="shortcut-row"><span className="shortcut-key">Chrome</span><span className="shortcut-plus">→</span><span className="shortcut-key">chrome://extensions</span><span className="shortcut-plus">→</span><span className="shortcut-key">Developer mode</span><span className="shortcut-plus">→</span><span className="shortcut-key">Load unpacked</span><span>Select the compiled extension folder containing manifest.json</span></div><div className="shortcut-row"><span className="shortcut-key">Ctrl</span><span className="shortcut-plus">+</span><span className="shortcut-key">Alt</span><span className="shortcut-plus">+</span><span className="shortcut-key">B</span><span>Focus chat while this BHRAMA tab is open</span></div></div>
 
                 <div className="settings-footer"><span><span className="mini-orb"></span> BHRAMA Personal AI <i>·</i> 0.1.0</span><span>Built for thoughtful work.</span></div>
               </div>
@@ -1694,6 +1812,14 @@ export default function AssistantApp() {
       {screenConsent && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setScreenConsent(false); }}><section className="consent-modal" role="dialog" aria-modal="true" aria-labelledby="screen-consent-title"><button className="modal-close" onClick={() => setScreenConsent(false)} aria-label="Close"><Icon name="close" size={17}/></button><div className="consent-icon"><Icon name="screen" size={21}/></div><div className="modal-kicker">SCREEN UNDERSTANDING</div><h2 id="screen-consent-title">Share only what you choose.</h2><p>BHRAMA will ask your browser to choose a screen or window. One still image is sent to <strong>{providerInfo.label}</strong> for analysis and is not saved in BHRAMA.</p><div className="consent-warning"><Icon name="shield" size={16}/><span>{provider === "ollama" ? "Ollama keeps the image on your machine when configured locally." : "Your selected cloud provider may process the image on its service."} Avoid sharing passwords, private messages, or sensitive personal details.</span></div><div className="modal-actions"><button className="outline-button" onClick={() => setScreenConsent(false)}>Cancel</button><button className="primary-button" disabled={screenBusy} onClick={() => void captureScreen("Explain what is visible on my screen. Focus on the error, code, diagram, or content that stands out.")}><Icon name="screen" size={15}/> Continue to screen picker</button></div><span className="modal-footnote">Capture begins only after you press continue and select a screen.</span></section></div>}
 
       {extractConsent && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setExtractConsent(false); }}><section className="consent-modal" role="dialog" aria-modal="true" aria-labelledby="extract-consent-title"><button className="modal-close" onClick={() => setExtractConsent(false)} aria-label="Close"><Icon name="close" size={17}/></button><div className="consent-icon"><Icon name="fileSearch" size={21}/></div><div className="modal-kicker">LOCAL TEXT EXTRACTION</div><h2 id="extract-consent-title">Read text from one screen image.</h2><p>Your browser will ask which screen or window to capture. The text is recognized <strong>inside this browser</strong> — the image is never uploaded, and nothing is watched in the background.</p><div className="consent-warning"><Icon name="shield" size={16}/><span>Avoid capturing passwords, private messages, or other sensitive content. Language data is downloaded once by the OCR engine and cached by your browser.</span></div><div className="modal-actions"><button className="outline-button" onClick={() => setExtractConsent(false)}>Cancel</button><button className="primary-button" disabled={extractBusy} onClick={() => void extractScreenText()}><Icon name="fileSearch" size={15}/> Choose screen & extract</button></div><span className="modal-footnote">Capture begins only after you press continue and select a screen.</span></section></div>}
+
+      {authOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthOpen(false); }}><section className="consent-modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button className="modal-close" onClick={() => setAuthOpen(false)} aria-label="Close"><Icon name="close" size={17}/></button><div className="consent-icon"><Icon name="shield" size={21}/></div><div className="modal-kicker">BHRAMA ACCOUNT</div><h2 id="auth-title">{authMode === "login" ? "Welcome back." : "Create your workspace."}</h2><p>Sign in to sync conversations, memories, settings and plans to your account — on this site and in the Chrome extension. Your provider keys stay on the server either way.</p><form className="auth-form" onSubmit={(event) => void submitAuth(event)}>{authMode === "register" && (<label className="auth-field"><span>YOUR NAME</span><input value={authName} onChange={(event) => setAuthName(event.target.value)} placeholder="Your name" autoComplete="name" maxLength={120}/></label>)}
+                  <label className="auth-field"><span>EMAIL</span><input type="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" required/></label>
+                  <label className="auth-field"><span>PASSWORD</span><input type="password" value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} placeholder={authMode === "register" ? "At least 8 characters" : "Your password"} autoComplete={authMode === "register" ? "new-password" : "current-password"} required minLength={8}/></label>
+                  {authError && <div className="error-banner auth-error"><Icon name="close" size={14}/>{authError}</div>}
+                  <button className="primary-button auth-submit" disabled={authBusy || !authEmail.trim() || authPassword.length < 8}>{authBusy ? <><span className="mini-loader"></span> Working…</> : <><Icon name="check" size={14}/>{authMode === "login" ? "Sign in" : "Create account"}</>}</button></form>
+                <div className="auth-switch"><span>{authMode === "login" ? "New to BHRAMA?" : "Already have an account?"}</span><button onClick={() => { setAuthMode(authMode === "login" ? "register" : "login"); setAuthError(""); }}>{authMode === "login" ? "Create an account" : "Sign in"}</button></div>
+                <span className="modal-footnote">Passwords are stored as scrypt hashes. Sessions last 30 days and can be signed out from Settings.</span></section></div>}
 
       {pendingAction && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPendingAction(null); }}><section className="consent-modal action-modal" role="dialog" aria-modal="true" aria-labelledby="action-consent-title"><button className="modal-close" onClick={() => setPendingAction(null)} aria-label="Close"><Icon name="close" size={17}/></button><div className="consent-icon action-consent-icon"><Icon name="external" size={20}/></div><div className="modal-kicker">EXPLICIT APPROVAL</div><h2 id="action-consent-title">Request {APP_ACTIONS.find((item) => item.id === pendingAction)?.label}?</h2><p>BHRAMA will ask your browser to hand off this allowlisted link to your operating system. It will not run a command or change files.</p><div className="consent-warning"><Icon name="info" size={16}/><span>The browser or Windows can block this handoff. BHRAMA cannot confirm whether the application opened.</span></div><div className="modal-actions"><button className="outline-button" onClick={() => setPendingAction(null)}>Cancel</button><button className="primary-button" onClick={() => void confirmAction()}>I approve this handoff <Icon name="arrow" size={15}/></button></div></section></div>}
 

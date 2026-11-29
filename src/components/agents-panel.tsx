@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import { apiFetch } from "@/lib/client-api";
 
 type AgentRecord = {
   id: string;
@@ -85,8 +86,8 @@ export default function AgentsPanel({
 
   const refresh = useCallback(async () => {
     const [agentResult, planResult] = await Promise.allSettled([
-      fetch("/api/agents", { cache: "no-store" }).then((response) => response.json()),
-      fetch("/api/agent/plans", { cache: "no-store" }).then((response) => response.json()),
+      apiFetch("/api/agents", { cache: "no-store" }).then((response) => response.json()),
+      apiFetch("/api/agent/plans", { cache: "no-store" }).then((response) => response.json()),
     ]);
     if (agentResult.status === "fulfilled") {
       const data = agentResult.value as { agents?: AgentRecord[]; availableTools?: string[] };
@@ -104,7 +105,7 @@ export default function AgentsPanel({
 
   async function updateAgent(key: string, patch: Record<string, unknown>) {
     try {
-      const response = await fetch("/api/agents", {
+      const response = await apiFetch("/api/agents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ key, ...patch }),
@@ -136,7 +137,7 @@ export default function AgentsPanel({
     setDrafting(true);
     setPlannerNote("");
     try {
-      const response = await fetch("/api/agent", {
+      const response = await apiFetch("/api/agent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -166,7 +167,7 @@ export default function AgentsPanel({
     setRunningPlanId(plan.id);
     try {
       if (!plan.approved) {
-        const approval = await fetch(`/api/agent/plans/${plan.id}`, {
+        const approval = await apiFetch(`/api/agent/plans/${plan.id}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "approve", approved: true }),
@@ -174,7 +175,7 @@ export default function AgentsPanel({
         const approvalData = (await approval.json()) as { error?: string };
         if (!approval.ok) throw new Error(approvalData.error || "This plan could not be approved.");
       }
-      const response = await fetch(`/api/agent/plans/${plan.id}`, {
+      const response = await apiFetch(`/api/agent/plans/${plan.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "execute", documentText, documentName }),
@@ -193,7 +194,7 @@ export default function AgentsPanel({
 
   async function deletePlan(id: string) {
     try {
-      const response = await fetch(`/api/agent/plans/${id}`, { method: "DELETE" });
+      const response = await apiFetch(`/api/agent/plans/${id}`, { method: "DELETE" });
       if (!response.ok) throw new Error("That plan could not be deleted.");
       setPlanResults((current) => {
         const next = { ...current };
